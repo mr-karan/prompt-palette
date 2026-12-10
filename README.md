@@ -101,7 +101,7 @@ body. A placeholder with no value and no default stays in the output as
 written, so you can see what's still missing. Pi's `${@:N}` slices aren't
 fields and are copied unchanged.
 
-Prompts with no placeholders are copied as soon as you press `Enter`.
+Press `Enter` to copy immediately (expanding any placeholder defaults), or press `Tab` to open the fill form when you want to customize placeholder values before copying.
 
 The palette searches subdirectories too. Pi reads only the top level of the
 prompts directory, so prompts in subfolders appear in the palette but not as
@@ -115,19 +115,19 @@ Pi commands.
 |---|---|---|
 | Search | type | Fuzzy-match shortcut, name and tags. Description and body must match as a substring. Each word must match somewhere |
 | | `↑` / `↓` | Move the selection |
-| | `Enter` | Copy, or open the fill form if the prompt has placeholders |
+| | `Enter` | Copy immediately (expanding any defaults) and close |
+| | `Tab` | Open the fill form for prompts with placeholders |
 | | `Ctrl+N` / `Ctrl+E` | New prompt / edit the selected one |
 | | `Ctrl+R` | Reload from disk |
-| | `Esc` | Clear the query, or close if it's empty |
+| | `Esc` | Close the palette |
 | Fill | `Tab` / `Shift+Tab`, `↑` / `↓` | Next / previous field |
-| | `Enter` | Next field. On the last field, copy |
-| | `Ctrl+Enter` | Copy now |
+| | `Enter` / `Ctrl+Enter` | Copy and close |
 | | `Esc` | Back to search |
 | Editor | `Tab` / `Shift+Tab` | Next / previous field |
 | | `Ctrl+Enter` | Save the `.md` file |
 | | `Esc` | Cancel |
 
-Click a row to select it, and click it again to open it.
+Click a row to select it, and click it again to copy it. Launching `prompt-palette` while a window is already open closes the existing window instead of spawning a second instance.
 
 ## Global hotkey
 

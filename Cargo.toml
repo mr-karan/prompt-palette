@@ -1,6 +1,6 @@
 [package]
 name = "prompt-palette"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 description = "Keyboard-driven palette for Markdown prompt templates (Pi-compatible), built with Rune"

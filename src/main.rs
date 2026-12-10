@@ -10,6 +10,7 @@
 mod clipboard;
 mod fuzzy;
 mod prompts;
+mod single_instance;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -223,16 +224,32 @@ impl State {
         }
     }
 
-    fn activate_selected(&mut self, tx: &mut Tx) {
+    /// Copy the selected prompt immediately (expanding any variable defaults).
+    fn copy_selected(&mut self, tx: &mut Tx) {
+        let Some(idx) = self.selected_prompt_index() else {
+            return;
+        };
+        let name = self.prompts[idx].name.clone();
+        let expanded = self.prompts[idx].render(&HashMap::new());
+        self.finish_copy(&name, &expanded, tx);
+    }
+
+    /// Open the Fill Variables view for the selected prompt (or copy directly if it has none).
+    fn fill_selected(&mut self, tx: &mut Tx) {
         let Some(idx) = self.selected_prompt_index() else {
             return;
         };
         if self.prompts[idx].vars.is_empty() {
-            let expanded = self.prompts[idx].body.clone();
-            let name = self.prompts[idx].name.clone();
-            self.finish_copy(&name, &expanded, tx);
+            self.copy_selected(tx);
         } else {
             self.enter_fill(idx);
+        }
+    }
+
+    fn handle_escape(&mut self, tx: &mut Tx) {
+        match self.mode {
+            Mode::Search => tx.quit(),
+            Mode::Fill | Mode::Editor => self.back_to_search(),
         }
     }
 
@@ -293,7 +310,7 @@ impl State {
         if self.headless_copy {
             self.status = Some(format!("✓ Copied \"{name}\" to clipboard"));
             if !self.stay_open {
-                tx.close_window();
+                tx.quit();
             }
             return;
         }
@@ -301,7 +318,7 @@ impl State {
             Ok(via) => {
                 self.status = Some(format!("✓ Copied \"{name}\" via {via}"));
                 if !self.stay_open {
-                    tx.close_window();
+                    tx.quit();
                 }
             }
             Err(err) => {
@@ -490,6 +507,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     col()
         .w_full()
         .h_full()
+        .on_escape(|s: &mut State, tx: &mut Tx| s.handle_escape(tx))
         .child(panel)
         .child(
             el().key("resize-n")
@@ -641,19 +659,23 @@ fn search_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
                     s.move_selection(-1, tx);
                     true
                 }
-                Key::Escape => {
-                    if !s.query.text.is_empty() {
-                        s.query.clear();
-                        s.picked = 0;
-                    } else {
-                        tx.close_window();
+                Key::Tab => {
+                    if let Some(idx) = s.selected_prompt_index()
+                        && !s.prompts[idx].vars.is_empty()
+                    {
+                        s.enter_fill(idx);
+                        return true;
                     }
+                    false
+                }
+                Key::Escape => {
+                    s.handle_escape(tx);
                     true
                 }
                 _ => false,
             }
         })
-        .on_submit(|s: &mut State, tx: &mut Tx| s.activate_selected(tx));
+        .on_submit(|s: &mut State, tx: &mut Tx| s.copy_selected(tx));
 
     let count_badge = pill(
         format!("{}/{}", hits.len(), s.prompts.len()),
@@ -780,8 +802,9 @@ fn search_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
                     .fill(row_bg)
                     .child(top_line)
                     .on_press(move |s: &mut State, tx: &mut Tx| {
+                        s.query.focused = true;
                         if s.picked == row_idx {
-                            s.activate_selected(tx);
+                            s.copy_selected(tx);
                         } else {
                             s.picked = row_idx;
                         }
@@ -914,11 +937,17 @@ fn search_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
                 preview_col = preview_col.child(vars_row);
             }
 
-            let primary_label = if p.vars.is_empty() {
-                "Copy Prompt ↵"
-            } else {
-                "Fill Variables ↵"
-            };
+            let mut actions = row().gap(8.0).center_y();
+            if !p.vars.is_empty() {
+                actions = actions.child(
+                    action_button("fill-vars-btn", "Fill Vars ⇥", false, t, accent, dark)
+                        .on_press(|s: &mut State, tx: &mut Tx| s.fill_selected(tx)),
+                );
+            }
+            actions = actions.child(
+                action_button("activate-btn", "Copy Prompt ↵", true, t, accent, dark)
+                    .on_press(|s: &mut State, tx: &mut Tx| s.copy_selected(tx)),
+            );
             preview_col = preview_col.child(
                 row()
                     .w_full()
@@ -935,10 +964,7 @@ fn search_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
                         .truncate(),
                     )
                     .child(spacer())
-                    .child(
-                        action_button("activate-btn", primary_label, true, t, accent, dark)
-                            .on_press(|s: &mut State, tx: &mut Tx| s.activate_selected(tx)),
-                    ),
+                    .child(actions),
             );
             preview_col
         } else {
@@ -969,7 +995,8 @@ fn search_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
         dark,
         vec![
             ("↑↓", "Select"),
-            ("↵", "Expand / Copy"),
+            ("↵", "Copy"),
+            ("Tab", "Fill vars"),
             (&*format!("{MOD}N"), "New"),
             (&*format!("{MOD}E"), "Edit"),
             ("Esc", "Close"),
@@ -1031,7 +1058,7 @@ fn fill_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
         } else {
             format!("Default: {}", var.default)
         };
-        let input = text_input(edit, font_size_lh(type_::BODY, 13.0, 20.0))
+        let mut input = text_input(edit, font_size_lh(type_::BODY, 13.0, 20.0))
             .key(format!("var-input-{i}"))
             .label(&label)
             .single_line()
@@ -1077,12 +1104,11 @@ fn fill_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
                 }
             })
             .on_submit(move |s: &mut State, tx: &mut Tx| {
-                if i + 1 < field_count {
-                    s.set_fill_focus(i + 1);
-                } else {
-                    s.commit_fill(tx);
-                }
+                s.commit_fill(tx);
             });
+        if i == 0 {
+            input = input.autofocus();
+        }
 
         fields_col = fields_col.child(
             row()
@@ -1152,8 +1178,7 @@ fn fill_view(s: &State, t: Theme, accent: Color, dark: bool) -> El {
         dark,
         vec![
             ("Tab / ↑↓", "Next field"),
-            ("↵", "Next / Copy"),
-            (&*format!("{MOD}↵"), "Copy now"),
+            ("↵", "Copy"),
             ("Esc", "Back"),
         ],
     );
@@ -1410,9 +1435,77 @@ fn footer_bar(s: &State, t: Theme, dark: bool, hints: Vec<(&str, &str)>) -> El {
     bar
 }
 
+fn on_global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == Key::Escape {
+        s.handle_escape(tx);
+        return true;
+    }
+    if s.mode == Mode::Fill && ev.key == Key::Enter {
+        s.commit_fill(tx);
+        return true;
+    }
+    if s.mode == Mode::Search && !s.query.focused {
+        if is_primary_mod(ev)
+            && let Key::Text(ref ch) = ev.key
+        {
+            match ch.to_ascii_lowercase().as_str() {
+                "n" => {
+                    s.enter_new_editor();
+                    return true;
+                }
+                "e" => {
+                    s.enter_edit_selected();
+                    return true;
+                }
+                "r" => {
+                    s.reload();
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        match ev.key {
+            Key::Down => {
+                s.move_selection(1, tx);
+                return true;
+            }
+            Key::Up => {
+                s.move_selection(-1, tx);
+                return true;
+            }
+            Key::Enter => {
+                s.copy_selected(tx);
+                return true;
+            }
+            Key::Tab => {
+                if let Some(idx) = s.selected_prompt_index()
+                    && !s.prompts[idx].vars.is_empty()
+                {
+                    s.enter_fill(idx);
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 fn main() {
     // Parse before Rune starts: Rune answers `--help` itself, and the state is built lazily.
     let _ = CLI.set(CliConfig::from_args());
+
+    // Keep at most one interactive window alive; a second launch toggles the first closed.
+    let mut instance_guard = if single_instance::is_headless_invocation(std::env::args()) {
+        None
+    } else {
+        match single_instance::acquire_at(single_instance::default_socket_path()) {
+            Ok(single_instance::AcquireResult::Primary(guard)) => Some(guard),
+            Ok(single_instance::AcquireResult::SignaledExisting) => return,
+            Err(_) => None,
+        }
+    };
+
     let spec = AppSpec::<State> {
         scenes: &[
             ("search", |s| {
@@ -1461,7 +1554,11 @@ fn main() {
         )
     };
 
-    let app = App::new(spec);
+    let app = App::new(spec).on_key_capture(on_global_key);
+    let handle = app.handle();
+    if let Some(guard) = instance_guard.as_mut() {
+        guard.spawn_listener(move || handle.quit());
+    }
     let options = if cfg!(target_os = "macos") {
         WindowOptions::launcher_panel()
     } else {
@@ -1473,6 +1570,7 @@ fn main() {
     };
 
     rune::run_windows(move |_| vec![WindowSpec::from_app("palette", app).options(options)]);
+    drop(instance_guard);
 }
 
 #[cfg(test)]
@@ -1511,8 +1609,8 @@ mod tests {
         rt.frame(0.05);
         assert_eq!(rt.state.selected_prompt_index(), Some(3));
 
-        // Activate -> copies immediately and closes window
-        rt.update(|s, tx| s.activate_selected(tx));
+        // Activate -> copies immediately and quits
+        rt.update(|s, tx| s.copy_selected(tx));
         rt.frame(0.1);
         assert!(
             rt.state
@@ -1521,7 +1619,35 @@ mod tests {
                 .unwrap()
                 .contains("just switch")
         );
-        assert_eq!(rt.shell_request, Some(rune::Shell::Close));
+        assert_eq!(rt.shell_request, Some(rune::Shell::Quit));
+    }
+
+    #[test]
+    fn enter_copies_parameterized_prompt_immediately_with_defaults() {
+        let mut rt = runtime(demo_state());
+        // Make No Mistakes (index 0) has 4 vars with defaults.
+        press(&mut rt, Key::Enter, false);
+        assert_eq!(rt.state.mode, Mode::Search);
+        let copied = rt.state.last_copied.as_deref().unwrap();
+        assert!(copied.contains("production"));
+        assert!(copied.contains("on-call Karan"));
+        assert_eq!(rt.shell_request, Some(rune::Shell::Quit));
+    }
+
+    #[test]
+    fn tab_opens_fill_mode_and_enter_from_first_field_copies() {
+        let mut rt = runtime(demo_state());
+        press(&mut rt, Key::Tab, false);
+        assert_eq!(rt.state.mode, Mode::Fill);
+        assert!(rt.state.fill_fields[0].focused);
+        rt.update(|s, _| {
+            s.fill_fields[0] = TextEdit::new("prod-db");
+            s.fill_fields[0].focused = true;
+        });
+        rt.frame(0.0);
+        press(&mut rt, Key::Enter, false);
+        assert!(rt.state.last_copied.as_deref().unwrap().contains("prod-db"));
+        assert_eq!(rt.shell_request, Some(rune::Shell::Quit));
     }
 
     fn runtime(state: State) -> Runtime<State> {
@@ -1573,12 +1699,12 @@ mod tests {
     }
 
     #[test]
-    fn escape_steps_back_from_fill_then_clears_then_closes() {
+    fn escape_steps_back_from_fill_and_closes_immediately_from_search() {
         let mut rt = runtime(demo_state());
         rt.update(|s, tx| {
             s.query = TextEdit::new(":zero");
             s.query.focused = true;
-            s.activate_selected(tx);
+            s.fill_selected(tx);
         });
         rt.frame(0.0);
         assert_eq!(rt.state.mode, Mode::Fill);
@@ -1590,12 +1716,18 @@ mod tests {
         assert_eq!(rt.state.query.text, ":zero");
         assert_eq!(rt.shell_request, None);
 
+        // Esc in Search closes immediately even when a query is present.
         press(&mut rt, Key::Escape, false);
-        assert_eq!(rt.state.query.text, "");
-        assert_eq!(rt.shell_request, None);
+        assert_eq!(rt.shell_request, Some(rune::Shell::Quit));
+    }
 
+    #[test]
+    fn escape_closes_even_when_search_input_is_unfocused() {
+        let mut rt = runtime(demo_state());
+        rt.update(|s, _| s.query.focused = false);
+        rt.frame(0.0);
         press(&mut rt, Key::Escape, false);
-        assert_eq!(rt.shell_request, Some(rune::Shell::Close));
+        assert_eq!(rt.shell_request, Some(rune::Shell::Quit));
     }
 
     #[test]
@@ -1699,10 +1831,10 @@ mod tests {
             },
         );
         rt.frame(0.0);
-        // Select "Make No Mistakes" (index 0)
+        // Select "Make No Mistakes" (index 0) and open Fill Variables
         rt.update(|s, tx| {
             s.picked = 0;
-            s.activate_selected(tx);
+            s.fill_selected(tx);
         });
         rt.frame(0.05);
         assert_eq!(rt.state.mode, Mode::Fill);
@@ -1718,6 +1850,6 @@ mod tests {
         let copied = rt.state.last_copied.as_deref().unwrap();
         assert!(copied.contains("prod-payments"));
         assert!(copied.contains("on-call Karan"));
-        assert_eq!(rt.shell_request, Some(rune::Shell::Close));
+        assert_eq!(rt.shell_request, Some(rune::Shell::Quit));
     }
 }

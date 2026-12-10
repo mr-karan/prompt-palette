@@ -2,7 +2,7 @@
   "events": [
     {"t": 0.45, "type": "key", "name": "Down"},
     {"t": 0.85, "type": "type", "text": ":zero", "every": 0.085},
-    {"t": 1.65, "type": "key", "name": "Enter"},
+    {"t": 1.65, "type": "key", "name": "Tab"},
     {"t": 2.15, "type": "type", "text": "prod-payments", "every": 0.045},
     {"t": 2.95, "type": "key", "name": "Tab"},
     {"t": 3.15, "type": "type", "text": "Friday's deploy", "every": 0.045},
