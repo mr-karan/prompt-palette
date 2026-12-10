@@ -12,8 +12,7 @@ before, and the palette makes those prompts available in any other app: T3 Code,
 Claude, Codex, OpenCode, a browser tab or a terminal.
 
 It's a native window, drawn on the GPU with Anomaly's
-[Rune](https://github.com/anomalyco/rune) UI toolkit. It isn't Electron or a
-webview.
+[Rune](https://github.com/anomalyco/rune) UI toolkit.
 
 | Search | Fill |
 |---|---|
