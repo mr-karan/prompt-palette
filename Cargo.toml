@@ -1,0 +1,32 @@
+[package]
+name = "prompt-palette"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Keyboard-driven palette for Markdown prompt templates (Pi-compatible), built with Rune"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "16074edb98733884b72caa8c2c1067d971b7d095" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+opt-level = 2
+
+[profile.test.package."*"]
+opt-level = 2

@@ -1,0 +1,15 @@
+{
+  "events": [
+    {"t": 0.45, "type": "key", "name": "Down"},
+    {"t": 0.85, "type": "type", "text": ":zero", "every": 0.085},
+    {"t": 1.65, "type": "key", "name": "Enter"},
+    {"t": 2.15, "type": "type", "text": "prod-payments", "every": 0.045},
+    {"t": 2.95, "type": "key", "name": "Tab"},
+    {"t": 3.15, "type": "type", "text": "Friday's deploy", "every": 0.045},
+    {"t": 4.00, "type": "key", "name": "Tab"},
+    {"t": 4.20, "type": "key", "name": "Tab"},
+    {"t": 4.40, "type": "type", "text": "a very grumpy Karan", "every": 0.04},
+    {"t": 5.55, "type": "tap", "key": "fill-copy-btn"},
+    {"t": 6.60, "type": "mark", "name": "end"}
+  ]
+}
